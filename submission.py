@@ -14,6 +14,9 @@ class Solution:
   
   def jaccard(self, true_labels: List[int], pred_labels: List[int]) -> float:
     n = len(true_labels)
+    if n <= 1:
+        return 0.0
+
     a = b = c = 0
     for i in range(n):
         for j in range(i + 1, n):
@@ -25,29 +28,51 @@ class Solution:
                 b += 1
             elif not same_true and same_pred:
                 c += 1
-    return 0.0 if (a + b + c) == 0 else a / (a + b + c)
+
+    denom = a + b + c
+    if denom == 0:
+        return 0.0
+    return a / denom
   
   def nmi(self, true_labels: List[int], pred_labels: List[int]) -> float:
     n = len(true_labels)
+    if n == 0:
+        return 0.0
+
     cm = self.confusion_matrix(true_labels, pred_labels)
 
+    # Marginals
     true_counts: Dict[int, int] = {}
     pred_counts: Dict[int, int] = {}
     for (t, p), v in cm.items():
         true_counts[t] = true_counts.get(t, 0) + v
         pred_counts[p] = pred_counts.get(p, 0) + v
 
-    mi = 0.0
-    eps = 1e-12
-    for (t, p), v in cm.items():
-        pij = v / n
-        pi = true_counts[t] / n
-        pj = pred_counts[p] / n
-        mi += pij * math.log((pij / (pi * pj)) + eps, 2)
+    # Entropies (skip zero-prob terms)
+    h_true = 0.0
+    for c in true_counts.values():
+        if c > 0:
+            p = c / n
+            h_true -= p * math.log(p)
 
-    h_true = -sum((c / n) * math.log((c / n) + eps, 2) for c in true_counts.values())
-    h_pred = -sum((c / n) * math.log((c / n) + eps, 2) for c in pred_counts.values())
+    h_pred = 0.0
+    for c in pred_counts.values():
+        if c > 0:
+            p = c / n
+            h_pred -= p * math.log(p)
 
+    # If either side has zero entropy (all in one cluster), define NMI=0.0 to avoid div-by-zero
     if h_true == 0.0 or h_pred == 0.0:
         return 0.0
+
+    # Mutual Information (only add when pij>0)
+    mi = 0.0
+    for (t, p), v in cm.items():
+        if v > 0:
+            pij = v / n
+            pi = true_counts[t] / n  # >0 by construction
+            pj = pred_counts[p] / n  # >0 by construction
+            # pij/(pi*pj) > 0, safe for log
+            mi += pij * math.log(pij / (pi * pj))
+
     return mi / math.sqrt(h_true * h_pred)
